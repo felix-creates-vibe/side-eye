@@ -14,7 +14,7 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - run: npm install
       - run: npx cap add android
-      - run: npx capacitor-assets generate --android --iconBackgroundColor '#0D0D0D' --splashBackgroundColor '#0D0D0D'
+      - run: npx @capacitor/assets generate --android --iconBackgroundColor '#0D0D0D' --splashBackgroundColor '#0D0D0D'
       - run: npx cap sync android
       - run: cd android && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
