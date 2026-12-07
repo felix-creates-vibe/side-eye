@@ -1,3 +1,13 @@
-{"name":"side-eye","version":"1.0.0","private":true,
- "dependencies":{"@capacitor/core":"^8","@capacitor/android":"^8"},
- "devDependencies":{"@capacitor/cli":"^8","@capacitor/assets":"^3"}}
+{
+  "name": "side-eye",
+  "version": "1.0.1",
+  "private": true,
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5"
+  }
+}
