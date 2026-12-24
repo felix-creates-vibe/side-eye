@@ -180,15 +180,15 @@ input[type=number]{width:96px;font:inherit;font-size:20px;font-weight:900;paddin
 @keyframes stamp{0%{transform:scale(3) rotate(-22deg);opacity:0}100%{transform:scale(1) rotate(-6deg);opacity:1}}
 @keyframes stamp2{0%{transform:scale(2.4) rotate(14deg);opacity:0}100%{transform:scale(1) rotate(4deg);opacity:1}}
 /* curtains and effects */
-.stage{position:fixed;top:0;bottom:0;left:50%;width:min(100%,480px);transform:translateX(-50%);z-index:30;pointer-events:none;overflow:hidden}
+.curtains{position:fixed;top:0;bottom:0;left:50%;width:min(100%,480px);transform:translateX(-50%);z-index:30;pointer-events:none;overflow:hidden}
 .curt{position:absolute;top:0;bottom:0;width:51%;transition:transform 1.7s cubic-bezier(.6,0,.25,1);
  background:repeating-linear-gradient(90deg,#74163f 0,#a02665 13px,#55102f 27px);border-bottom:14px solid #f5bc42}
 .curt.l{left:0;box-shadow:6px 0 26px #000a}.curt.r{right:0;box-shadow:-6px 0 26px #000a}
-.stage.open .curt.l{transform:translateX(-103%)}.stage.open .curt.r{transform:translateX(103%)}
+.curtains.open .curt.l{transform:translateX(-103%)}.curtains.open .curt.r{transform:translateX(103%)}
 .curt:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,#0006,transparent 25%,transparent 70%,#0007)}
-.ctext{position:absolute;left:0;right:0;top:42%;text-align:center;font-size:30px;font-weight:900;z-index:2;transition:opacity .5s;text-shadow:0 3px 0 #0008}.stage.open .ctext{opacity:0}
+.ctext{position:absolute;left:0;right:0;top:42%;text-align:center;font-size:30px;font-weight:900;z-index:2;transition:opacity .5s;text-shadow:0 3px 0 #0008}.curtains.open .ctext{opacity:0}
 .veil{position:fixed;inset:0;background:radial-gradient(circle at 50% 45%,transparent 25%,#000e 95%);opacity:0;transition:opacity 1.2s;pointer-events:none;z-index:20}.veil.on{opacity:1}
-.flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:25}.flash.go{animation:fl .6s}@keyframes fl{0%{opacity:.85}100%{opacity:0}}
+.flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:25}.flash.go{animation:flashgo .6s}@keyframes flashgo{0%{opacity:.85}100%{opacity:0}}
 /* summary */
 .sr{display:flex;align-items:center;gap:12px;background:var(--panel);border-radius:18px;padding:10px 12px;margin-top:10px;animation:up .4s both}
 .sr .mid{flex:1;min-width:0}.sr .nmx{font-size:19px;font-weight:900}.sr small{display:block;color:var(--dim);font-size:12.5px;line-height:1.3}
@@ -265,6 +265,9 @@ body.nl{--accent:#ff7bb8;--on:#2a0516;--hi:#FFC400;--pink:#ff7bb8;--panel:#1d1a1
 @keyframes rvsnap{30%{transform:scaleX(1.08)}100%{opacity:0;transform:scaleY(.2)}}
 .guide{padding-left:20px;margin-top:10px}.guide li{margin:8px 0;line-height:1.4}
 
+#app{padding-top:max(30px,env(safe-area-inset-top))}
+.undo{position:fixed;left:16px;right:16px;bottom:20px;max-width:448px;margin:0 auto;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#2A2725;border:2px solid var(--hi);border-radius:18px;padding:8px 8px 8px 16px}
+.card.redo{outline:3px dashed var(--hi);opacity:1}
 </style>
 </head>
 <body>
@@ -356,12 +359,13 @@ const alive=()=>G.p.filter(p=>!p.dead);
 // ---------- card picking (both games) ----------
 function mcCards(){
  G.step='cards';save();
- const left=G.p.filter(p=>!p.name).length;
+ const left=G.p.filter(p=>!p.name||p.redo).length;
  paint(G.type,`${header()}<h2>${left?'Pick a card':'Everyone is ready'}</h2><p class="c dim">${left?`Pass the phone around. ${left} left.`:G.type==='mafia'?'Now give the phone to the Moderator.':'Put the phone in the middle.'}</p>
- <div class="grid">${G.p.map((p,i)=>`<button class="card ${p.name?'taken':''}" onclick="pick(${i})">${G.type==='mafia'?eyeSVG(p.name?'#f5bc42':'#ff2d3f'):maskSVG(p.mask)}${p.name?`<span>${esc(p.name)}</span>`:''}</button>`).join('')}</div>
- ${left?'':`<button class="btn" onclick="${G.type==='mafia'?'modReady()':'ucRound()'}">${G.type==='mafia'?'I am the Moderator':'Start the game'}</button>`}`);
+ <div class="grid">${G.p.map((p,i)=>`<button class="card ${p.redo?'redo':p.name?'taken':''}" onclick="pick(${i})">${G.type==='mafia'?eyeSVG(p.name?'#f5bc42':'#ff2d3f'):maskSVG(p.mask)}${p.name?`<span>${esc(p.name)}</span>`:''}${p.redo?'<small>check again</small>':''}</button>`).join('')}</div>
+ ${removeEmptyBtn()}${left?'':`<button class="btn" onclick="${G.type==='mafia'?'modReady()':'ucRound()'}">${G.type==='mafia'?'I am the Moderator':'Start the game'}</button>`}`);
 }
 function mcPick(i){
+ if(G.p[i].redo)return mcRecheck(G.p[i]);
  if(G.p[i].name)return;
  const used=G.p.map(p=>(p.name||'').toLowerCase());
  const free=names.filter(n=>!used.includes(n.toLowerCase()));
@@ -408,7 +412,7 @@ function votePass(){
 }
 function mcVoteScreen(){
  G.sel=null;
- paint(G.type,`${header()}<h2>${esc(G.p[G.voters[G.vi]].name)}, who is out?</h2><div class="grid">${G.p.map(p=>p.dead?deadCard(p):`<button class="card" id="v${p.id}" onclick="voteSel(${p.id})">${G.type==='mafia'?eyeSVG('#f5bc42'):maskSVG(p.mask)}<span>${esc(p.name)}</span></button>`).join('')}</div>
+ paint(G.type,`${header()}<h2>${esc(G.p[G.voters[G.vi]].name)}, who is out?</h2><div class="grid">${G.p.filter(p=>!p.gone).map(p=>p.dead?deadCard(p):`<button class="card" id="v${p.id}" onclick="voteSel(${p.id})">${G.type==='mafia'?eyeSVG('#f5bc42'):maskSVG(p.mask)}<span>${esc(p.name)}</span></button>`).join('')}</div>
  <button class="btn" id="cast" disabled onclick="castVote(true)">Cast vote</button><button class="btn alt" onclick="castVote(false)">Skip my vote</button>`);
 }
 function voteSel(id){G.sel=id;document.querySelectorAll('.card').forEach(c=>c.classList.remove('sel'));$('#v'+id).classList.add('sel');$('#cast').disabled=false}
@@ -428,11 +432,161 @@ function mcVoteResult(){
 
 // ---------- moderator / group override panel ----------
 function playersPanel(){
- const draw=()=>{const m=modal(`<h2>Players</h2><p class="c dim">${G.type==='mafia'?'For the Moderator only. Change anything if your group plays differently.':'Change anything if your group plays differently.'}</p>
- ${G.p.map(p=>`<div class="row"><label>${esc(p.name||'(no card yet)')}<div class="dim">${G.type==='mafia'&&G.step!=='cards'?roleName(p)+' · ':''}${p.dead?'out':'in the game'}</div></label>${G.step!=='cards'&&G.step!=='end'?`<button class="chip" data-i="${p.id}">${p.dead?'Bring back':'Remove'}</button>`:''}</div>`).join('')}
+ const draw=()=>{const early=beforeStart(),over=G.step==='end';
+ const m=modal(`<h2>Players</h2><p class="c dim">${G.type==='mafia'?'For the Moderator only. ':''}${early?'Remove anyone who is not here.':'Use Delete for someone who has left.'}</p>
+ ${G.p.filter(p=>!p.gone).map(p=>`<div class="row"><label>${esc(p.name||'(empty card)')}<div class="dim">${G.type==='mafia'&&G.step!=='cards'?roleName(p)+' · ':''}${p.dead?'out':'in the game'}</div></label>${!early&&!over?`<button class="chip" data-i="${p.id}">${p.dead?'Bring back':'Mark out'}</button>`:''}${over?'':`<button class="chip" data-x="${p.id}" aria-label="Delete player">${early?'Remove':'Delete'}</button>`}</div>`).join('')}
  <button class="btn alt" onclick="closeModal()">Close</button>`);
- m.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const p=G.p[b.dataset.i];p.dead=!p.dead;save();draw()})};
+ m.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const p=G.p[b.dataset.i];p.dead=!p.dead;save();draw()});
+ m.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>askRemove([+b.dataset.x]))};
  if(G.type==='mafia'&&G.step!=='cards')ask('This shows every role. Only the Moderator should look.','Show',draw);else draw();
+}
+
+// ---------- removing players ----------
+const beforeStart=()=>G.type==='mafia'?(G.step==='cards'||G.step==='mod')&&!G.night:G.type==='uc'?G.step==='cards'&&!G.round:G.step==='cards'&&G.rounds.length===1;
+function removeEmptyBtn(){
+ const empty=G.p.filter(p=>!p.gone&&!p.name);
+ return beforeStart()&&empty.length&&empty.length<G.p.length?`<button class="btn alt" onclick="askRemove([${empty.map(p=>p.id)}])">Remove empty cards (${empty.length})</button>`:'';
+}
+const CIV={mafia:'civilian',uc:'c',ss:'k'};
+const BAD={mafia:['mafia','godfather','sk'],uc:['u','w'],ss:['g']};
+const badCount=r=>r.filter(x=>BAD[G.type].includes(x)).length;
+function tooMany(r){
+ const n=r.length;
+ if(G.type==='ss')return badCount(r)>0&&badCount(r)>=n-badCount(r);
+ if(G.type==='uc')return badCount(r)>0&&n-badCount(r)<=badCount(r);
+ const m=r.filter(x=>x==='mafia'||x==='godfather').length,k=r.filter(x=>x==='sk').length;
+ return k?n<=2:m>0&&m>=n-m;
+}
+// new set of roles for a smaller group: plain cards go first, one imposter always stays
+function smallerDeck(roles,k){
+ const deck=[...roles],hadBad=badCount(deck)>0;
+ const order={mafia:['civilian','jester','cupid','reviver','witch','detective','doctor','sk','mafia','godfather'],uc:['c','w','u'],ss:['k','g']}[G.type];
+ while(k>0){
+  const r=order.find(x=>deck.includes(x)&&!(hadBad&&BAD[G.type].includes(x)&&badCount(deck)===1))||deck[0];
+  deck.splice(deck.indexOf(r),1);k--;
+ }
+ while(tooMany(deck)&&badCount(deck)>1){
+  const r=order.slice().reverse().filter(x=>BAD[G.type].includes(x)&&x!=='godfather').find(x=>deck.includes(x))||'godfather';
+  deck[deck.indexOf(r)]=CIV[G.type];
+ }
+ return shuffle(deck);
+}
+function askRemove(ids){
+ const here=G.p.filter(p=>!p.gone);
+ if(here.length-ids.length<1)return modal('<p class="c">At least one player has to stay.</p><button class="btn" onclick="closeModal()">OK</button>');
+ const one=ids.length===1?G.p[ids[0]]:null;
+ const title=one?(one.name?`Remove ${esc(one.name)}?`:'Remove this empty card?'):`Remove ${ids.length} empty cards?`;
+ const few=here.length-ids.length<3?'<p class="c hi">Very few players will be left. The game may end right away.</p>':'';
+ if(!beforeStart()){
+  const lastG=G.type==='ss'&&one&&isG(one)&&!here.some(p=>p!==one&&!p.dead&&isG(p));
+  return ask(`<b>${title}</b><br><span class="dim">They leave this game for good.</span>${few}`,'Yes, remove',()=>removeInPlay(ids,lastG));
+ }
+ const kept=here.filter(p=>!ids.includes(p.id)).map(p=>p.role),all=here.map(p=>p.role);
+ const must=(!badCount(kept)&&badCount(all)>0)||(tooMany(kept)&&!tooMany(all));
+ modal(`<h2>${title}</h2><p class="c">${must?'A reshuffle is needed, or the game cannot be played fairly.':'Reshuffle the roles?'}</p>${few}
+ <p class="c dim">Reshuffle: everyone checks their card again.${must?'':' Keep as is: the removed cards\' roles are left out.'}</p>
+ <button class="btn" id="mix">Reshuffle</button>${must?'':'<button class="btn alt" id="keep">Keep as is</button>'}<button class="btn alt" onclick="closeModal()">Cancel</button>`);
+ $('#mix').onclick=()=>removeEarly(ids,true);
+ if(!must)$('#keep').onclick=()=>removeEarly(ids,false);
+}
+const setupKey=()=>({mafia:'mafiaSetup',uc:'ucSetup',ss:'setup'}[G.type]);
+const snapshot=()=>({g:JSON.stringify(G),key:setupKey(),setup:store.get(setupKey(),null)});
+// "Play again" should use the new number of players
+function updateSetup(){
+ const s=store.get(setupKey(),null);if(!s)return;
+ const roles=G.p.filter(p=>!p.gone).map(p=>p.role),c=r=>roles.filter(x=>x===r).length;
+ s.n=Math.max(2,roles.length);
+ if(G.type==='mafia'){Object.keys(s.c).forEach(k=>s.c[k]=c(k));s.c.mafia+=s.c.godfather}
+ else if(G.type==='uc'){s.u=c('u');s.w=c('w')}
+ else s.g=Math.max(1,c('g'));
+ store.set(setupKey(),s);
+}
+function removeEarly(ids,mix){
+ const undo=snapshot();closeModal();
+ const here=G.p.filter(p=>!p.gone),kept=here.filter(p=>!ids.includes(p.id));
+ const deck=mix?smallerDeck(here.map(p=>p.role),ids.length):null;
+ const seen=(G.seen||[]).map(id=>kept.findIndex(p=>p.id===id)).filter(i=>i>=0);
+ G.p=kept.map((p,i)=>({...p,id:i,role:deck?deck[i]:p.role,redo:G.type!=='ss'&&(deck?!!p.name:!!p.redo)}));
+ if(G.type==='ss'){
+  G.seen=deck?[]:seen;G.glitches=G.p.filter(isG).length;
+  if(deck)round().target=Math.round((G.lo+Math.random()*(G.hi-G.lo))*100)/100;
+ }
+ if(deck)G.step='cards';
+ updateSetup();save();resume();undoBar(ids.length,undo);
+}
+function removeInPlay(ids,needGlitch){
+ const undo=snapshot(),out=x=>ids.includes(+x);closeModal();
+ ids.forEach(id=>{G.p[id].gone=true;G.p[id].dead=true});
+ if(G.voters){
+  const before=G.voters.slice(0,G.vi).filter(out).length;
+  G.voters=G.voters.filter(x=>!out(x));G.vi-=before;
+  ids.forEach(id=>delete G.votes[id]);
+ }
+ if(G.sel!==null&&out(G.sel))G.sel=null;
+ if(G.type==='mafia'){
+  G.lovers=G.lovers.filter(l=>!l.some(out));
+  const n=G.n;
+  if(n){n.sel=n.sel.filter(x=>!out(x));n.poison=n.poison.filter(x=>!out(x));n.revive=n.revive.filter(x=>!out(x));
+   ['mafia','sk','doctor'].forEach(k=>{if(n[k]!==undefined&&out(n[k]))delete n[k]})}
+  if(G.news){G.news.out=(G.news.out||[]).filter(x=>!out(x));if(G.news.back)G.news.back=G.news.back.filter(x=>!out(x))}
+ }
+ if(G.type==='uc'){
+  if(G.step==='clue'&&out(G.starter)){const a=alive(),pool=G.first?a:a.filter(p=>p.role!=='w');const from=pool.length?pool:a;if(from.length)G.starter=from[rnd(from.length)].id}
+  if((G.step==='guess'||G.step==='out')&&out(G.last)){G.step='clue';(G.guessed=G.guessed||[]).push(G.last)}
+ }
+ updateSetup();
+ if(G.type==='ss'){
+  if(G.step==='turn'&&out(G.turn))G.step='next';
+  G.glitches=Math.max(1,G.glitches-ids.filter(id=>isG(G.p[id])).length);
+  const rest=alive();
+  if(needGlitch&&rest.length>1){
+   rest[rnd(rest.length)].role='g';G.glitches=1;save();newRound();
+   modal('<p class="c">The Glitch left, so a new one has been picked. Everyone checks their card again.</p><button class="btn" onclick="closeModal()">OK</button>');
+   return undoBar(ids.length,undo);
+  }
+ }
+ save();
+ const open=G.type==='mafia'?['night','discuss','vote','result']:G.type==='uc'?['clue','talk','vote','result']:['cards','turn','next','talk','vote','result'];
+ const w=open.includes(G.step)?(G.type==='ss'?ssWinner():G.type==='uc'?ucWinner():winner()):null;
+ if(w)(G.type==='ss'?ssEnd:G.type==='uc'?ucEnd:mafiaEnd)(w);else resume();
+ undoBar(ids.length,undo);
+}
+function mcRecheck(p){
+ ask(`Are you <b>${esc(p.name)}</b>? Only you should look.`,'Yes, show me',()=>{
+  p.redo=false;save();sfx('card');
+  const m=modal(`<h2>${esc(p.name)}</h2>${G.type==='mafia'?mafiaSecret(p):ucSecret(p)}<button class="btn" id="ok">OK, hide it</button>`);
+  m.querySelector('#ok').onclick=()=>{closeModal();cards()};
+ });
+}
+const dropUndo=()=>document.querySelectorAll('.undo').forEach(x=>x.remove());
+function showUndo(text,fn){
+ dropUndo();
+ const d=document.createElement('div');d.className='undo';d.innerHTML=`<span>${text}</span><button class="chip">Undo</button>`;
+ d.querySelector('button').onclick=()=>{d.remove();fn()};
+ document.body.appendChild(d);setTimeout(()=>d.remove(),7000);
+}
+function undoBar(n,u){
+ showUndo(n===1?'Player removed':n+' cards removed',()=>{closeModal();G=JSON.parse(u.g);store.set(u.key,u.setup);save();resume()});
+}
+
+// Nervous Liar
+function nplayers(){
+ const m=modal(`<h2>Players</h2><p class="c dim">Delete someone who has left.</p>
+ ${PL().map((p,i)=>`<div class="row"><label>${esc(p.n)}<div class="dim">${NG.scores[i]} points</div></label><button class="chip" data-x="${i}">Delete</button></div>`).join('')}
+ <button class="btn alt" onclick="closeModal()">Close</button>`);
+ m.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{
+  const i=+b.dataset.x,n=PL().length;
+  if(n<2)return;
+  const mid=NG.phase!=='sum';
+  ask(`<b>Remove ${esc(PL()[i].n)}?</b><br><span class="dim">Their score is removed too.${mid?' This round starts again with the same question.':''}</span>${n-1<3?'<p class="c hi">The game works best with at least 3 players.</p>':''}`,'Yes, remove',()=>nremove(i));
+ });
+}
+function nremove(i){
+ const undo=JSON.stringify(NG),cut=a=>a.filter((x,k)=>k!==i);
+ NG.players=cut(NG.players);NG.scores=cut(NG.scores);
+ NG.hist.forEach(h=>{h.gain=cut(h.gain);h.votes=cut(h.votes);h.before=cut(h.before);h.after=cut(h.after);h.owners=h.owners.map(o=>o.filter(w=>w!==i).map(w=>w>i?w-1:w))});
+ if(NG.phase==='sum'){nsave();nsummary()}else nintro();
+ showUndo('Player removed',()=>{closeModal();NG=JSON.parse(undo);nsave();nresume()});
 }
 
 // ---------- one name, three games: these send the call to the right game ----------
@@ -455,7 +609,7 @@ function stopHome(){homeTimers.forEach(clearTimeout);homeTimers=[]}
 const rays=()=>`<svg class="rays" viewBox="0 0 200 200" stroke="#bfffdc" fill="none" stroke-linecap="round"><g>${Array.from({length:12},(_,i)=>`<path d="M100 ${i%3?36:22}V58" stroke-width="${i%3?2:4}" transform="rotate(${i*30} 100 100)"/>`).join('')}</g><g><path d="M100 100V30" stroke-width="3"/></g><path d="M100 100l34 20" stroke-width="4"/></svg>`;
 
 function home(){
- stopHome();stopTension();nstop();closeModal();
+ dropUndo();stopHome();stopTension();nstop();closeModal();
  const intro=!introDone;introDone=true;
  const bg=Array.from({length:9},()=>`<i style="left:${rnd(90)}%;top:${rnd(95)}%;--t:${5+rnd(6)}s;--d:-${rnd(9)}s"></i>`).join('');
  paint('',`<div id="home" class="${intro?'intro':''}"><div class="bgeyes">${bg}</div>
@@ -611,7 +765,7 @@ function nightStep(fresh){
   <p>${spentP?'<span class="dim">Poison potion already used.</span>':'To poison someone, tap their name. Otherwise leave it empty.'}</p></div>`;
   can=!spentP;
  }else if(s.k==='reviver'){
-  pool=G.p.filter(p=>p.dead&&p.id!==s.who);
+  pool=G.p.filter(p=>p.dead&&!p.gone&&p.id!==s.who);
   if(spentR){body='<p class="hi c">Revival already used. Wait a moment, then tap Next.</p>';can=false}
   else if(!pool.length){body='<p class="c">Nobody can be revived yet.</p>';can=false}
  }
@@ -621,8 +775,8 @@ function nightStep(fresh){
  if(s.k==='cupid'&&can&&G.n.sel.length===2)info='<p class="c">Tap both Lovers on the shoulder and let them see each other.</p>';
  const h=G.docHist,twice=s.k==='doctor'&&h.length>=2&&h[h.length-1]!==null&&h[h.length-1]===h[h.length-2]?h[h.length-1]:null;
  if(twice!==null&&can&&!G.p[twice].dead)info=`<p class="hi c">${esc(G.p[twice].name)} was saved two nights in a row. A third time breaks the usual rule, but it is your call.</p>`;
- paint('mafia',`${header()}<p class="c dim">Night ${G.night}</p><h2>"${SAY[s.k]}"</h2><p class="c dim">${actors.map(p=>esc(p.name)+(p.dead?' (out)':'')).join(', ')}</p>${body}${info}
- ${can?`<div class="grid">${G.p.map(p=>pool.some(x=>x.id===p.id)?`<button class="card ${p.dead?'out ':''}${G.n.sel.includes(p.id)?'sel':''} ${p.id===twice?'used':''}" onclick="nightSel(${p.id},${max})">${p.dead?stitchedEye():''}<span>${esc(p.name)}</span><small>${roleName(p)}</small></button>`:p.dead?deadCard(p):'').join('')}</div>`:''}
+ paint('mafia',`${header()}<p class="c dim">Night ${G.night}</p><h2>"${SAY[s.k]}"</h2><p class="c dim">${actors.filter(p=>!p.gone).map(p=>esc(p.name)+(p.dead?' (out)':'')).join(', ')}</p>${body}${info}
+ ${can?`<div class="grid">${G.p.filter(p=>!p.gone).map(p=>pool.some(x=>x.id===p.id)?`<button class="card ${p.dead?'out ':''}${G.n.sel.includes(p.id)?'sel':''} ${p.id===twice?'used':''}" onclick="nightSel(${p.id},${max})">${p.dead?stitchedEye():''}<span>${esc(p.name)}</span><small>${roleName(p)}</small></button>`:p.dead?deadCard(p):'').join('')}</div>`:''}
  <button class="btn" onclick="nextStep()">${G.n.sel.length||G.n.heal||!can?'Next':'Next without choosing'}</button>`);
 }
 function nightSel(id,max){const a=G.n.sel,i=a.indexOf(id);if(i>=0)a.splice(i,1);else{a.push(id);if(a.length>max)a.shift()}const y=window.scrollY;nightStep();window.scrollTo(0,y)}
@@ -713,7 +867,7 @@ function mcEndScreen(){
  const w=G.winner;
  paint(G.type,`${header()}<h2>Game over</h2><p class="big hi">${w==='Nobody'?'Nobody wins':w+(/s$|&/.test(w)?' win':' wins')}</p>
  ${G.type==='uc'?`<p class="c">Civilian word: <b>${esc(G.words[0])}</b><br>Undercover word: <b>${esc(G.words[1])}</b></p>`:''}
- <div class="panel">${G.p.map(p=>`<div class="row"><label>${esc(p.name)}</label><span class="hi">${G.type==='mafia'?roleName(p):UCR[p.role]}</span></div>`).join('')}</div>
+ <div class="panel">${G.p.filter(p=>!p.gone).map(p=>`<div class="row"><label>${esc(p.name)}</label><span class="hi">${G.type==='mafia'?roleName(p):UCR[p.role]}</span></div>`).join('')}</div>
  <button class="btn" onclick="${G.type==='mafia'?'S=store.get(\'mafiaSetup\');mafiaDeal()':'U=store.get(\'ucSetup\');ucDeal()'}">Play again, same setup</button>
  <button class="btn alt" onclick="${G.type==='mafia'?'mafiaSetup()':'ucSetup()'}">Change setup</button>`);
 }
@@ -822,7 +976,7 @@ function ucRound(){
 }
 function ucClue(){
  paint('uc',`${header()}<p class="c dim">Round ${G.round}</p><h2>First clue:</h2><p class="big hi">${esc(G.p[G.starter].name)}</p><p class="c">Then go around the table. Each player says one clue aloud. Don't say your word.</p>
- <div class="grid">${G.p.map(p=>p.dead?deadCard(p):`<div class="card taken">${maskSVG(p.mask)}<span>${esc(p.name)}</span></div>`).join('')}</div>
+ <div class="grid">${G.p.filter(p=>!p.gone).map(p=>p.dead?deadCard(p):`<div class="card taken">${maskSVG(p.mask)}<span>${esc(p.name)}</span></div>`).join('')}</div>
  <button class="btn" onclick="ucTalk()">Start discussion</button>`);
 }
 function ucTalk(){G.step='talk';G.left=G.mins*60;G.paused=false;save();ucTalkDraw()}
@@ -943,8 +1097,8 @@ function ssCards(){
  G.step='cards';save();
  const left=alive().filter(p=>!G.seen.includes(p.id)).length,n=G.rounds.length;
  paint('ss',`${header()}<p class="c dim">Round ${n}</p>${goldClock()}<h2>${left?(n===1?'Pick a card':'New time! Tap your name'):'Everyone is ready'}</h2><p class="c dim">${left?`Pass the phone around. ${left} left.`:'Put the phone where everyone can see it.'}</p>
- <div class="grid">${G.p.map((p,i)=>`<button class="card ${p.dead?'out':''}" onclick="pick(${i})">${p.dead?shutEye():gEye(G.seen.includes(p.id),[9,0,-9][i%3],-8)}${p.name?`<span>${esc(p.name)}</span>`:''}${p.dead?'<small>out</small>':''}</button>`).join('')}</div>
- ${left?'':`<button class="btn" onclick="startClocks()">Start the round</button>`}`);
+ <div class="grid">${G.p.map((p,i)=>p.gone?'':`<button class="card ${p.dead?'out':''}" onclick="pick(${i})">${p.dead?shutEye():gEye(G.seen.includes(p.id),[9,0,-9][i%3],-8)}${p.name?`<span>${esc(p.name)}</span>`:''}${p.dead?'<small>out</small>':''}</button>`).join('')}</div>
+ ${removeEmptyBtn()}${left?'':`<button class="btn" onclick="startClocks()">Start the round</button>`}`);
 }
 const secretHTML=p=>isG(p)?`<p class="big hi">You are the Glitch.</p><p class="big">Watch and copy.</p>`
  :`<p class="c dim">You are a Timekeeper. Your secret time is</p><p class="timer hi">${round().target.toFixed(2)}</p><p class="c dim">seconds</p>`;
@@ -1029,9 +1183,9 @@ function melt(){
 function nextTurn(){
  G.step='next';save();
  const rest=alive().filter(p=>round().times[p.id]===undefined);
- paint('ss',`${header()}<h2>${esc(G.p[G.turn]?.name||'')}: time locked</h2><p class="c dim">All times stay secret until the game ends.</p>
+ paint('ss',`${header()}<h2>${G.p[G.turn]?.gone?'Player removed':esc(G.p[G.turn]?.name||'')+': time locked'}</h2><p class="c dim">All times stay secret until the game ends.</p>
  ${rest.length?`<h2>Who is next?</h2>${rest.map(p=>`<button class="btn" onclick="G.turn=${p.id};turnScreen()">${esc(p.name)}</button>`).join('')}`:'<button class="btn" onclick="ssTalk()">Start discussion</button>'}
- <button class="btn alt" onclick="redo()">Redo ${esc(G.p[G.turn].name)}'s turn</button>`);
+ ${G.p[G.turn].gone?'':`<button class="btn alt" onclick="redo()">Redo ${esc(G.p[G.turn].name)}'s turn</button>`}`);
 }
 function redo(){ask('Does the group allow a redo?','Yes, redo',()=>{delete round().times[G.turn];turnScreen()})}
 
@@ -1087,9 +1241,9 @@ function ssEndScreen(){
  const w=G.winner,title=w==='Nobody'?'Nobody wins':w==='Timekeepers'?'Timekeepers win':G.glitches>1?'The Glitches win':'The Glitch wins';
  const played=G.rounds.map((r,i)=>({r,i})).filter(x=>Object.keys(x.r.times).length);
  paint('ss',`${header()}<h2>Game over</h2><p class="big hi">${title}</p>
- <div class="panel">${G.p.map(p=>`<div class="row"><label>${esc(p.name||'(no name)')}</label><span class="hi">${isG(p)?GLITCH:KEEP}</span></div>`).join('')}</div>
+ <div class="panel">${G.p.filter(p=>!p.gone).map(p=>`<div class="row"><label>${esc(p.name||'(no name)')}</label><span class="hi">${isG(p)?GLITCH:KEEP}</span></div>`).join('')}</div>
  ${played.map(({r,i})=>{const hide=G.hideLast&&i===G.rounds.length-1;return `<div class="panel"><h3>Round ${i+1} · ${hide?'secret time hidden':'secret time '+sec(r.target)}</h3>
- ${Object.entries(r.times).map(([id,t])=>`<div class="row"><label>${esc(G.p[id].name)}${isG(G.p[id])?' <span class="hi">(Glitch)</span>':''}</label><span>${sec(t)}${hide?'':` <span class="dim">${t>=r.target?'+':'−'}${Math.abs(t-r.target).toFixed(2)}</span>`}</span></div>`).join('')}</div>`}).join('')}
+ ${Object.entries(r.times).filter(([id])=>!G.p[id].gone).map(([id,t])=>`<div class="row"><label>${esc(G.p[id].name)}${isG(G.p[id])?' <span class="hi">(Glitch)</span>':''}</label><span>${sec(t)}${hide?'':` <span class="dim">${t>=r.target?'+':'−'}${Math.abs(t-r.target).toFixed(2)}</span>`}</span></div>`).join('')}</div>`}).join('')}
  <button class="btn" onclick="T=store.get('setup');ssDeal()">Play again, same setup</button><button class="btn alt" onclick="ssSetup()">Change setup</button><button class="btn alt" onclick="G=null;save();home()">Home</button>`);
 }
 
@@ -1168,7 +1322,7 @@ function pchip(o){const{s='r',ci=null,size=44,letter='',px=0,cls=''}=o;
 const nflip=el=>{el.classList.remove('fl');void el.offsetWidth;el.classList.add('fl')};
 function mute(b){muted=!muted;b.textContent=muted?'🔇':'🔊'}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');nlater(()=>e.classList.remove('on'),1600)}
-const nheader=(extra='')=>`<div class="top"><button class="ic" onclick="nquit()">✕ Quit</button><span style="display:flex;gap:8px">${extra}<button class="ic" onclick="toggleMute(this)">${muted?'🔇':'🔊'}</button></span></div>`;
+const nheader=(extra='',who=true)=>`<div class="top"><button class="ic" onclick="nquit()">✕ Quit</button><span style="display:flex;gap:8px">${who&&NG&&!['setup','end'].includes(NG.phase)?'<button class="ic" onclick="nplayers()">Players</button>':''}${extra}<button class="ic" onclick="toggleMute(this)">${muted?'🔇':'🔊'}</button></span></div>`;
 const PL=()=>NG.players,Q=()=>BANK[NG.queue[NG.R]];
 const qbox=()=>`<div class="qbox"><small>Question</small><b>${esc(Q()[0])}</b></div>`;
 const tag=()=>`Round ${NG.R+1} of ${NG.total}`;
@@ -1297,9 +1451,9 @@ const fillBG=o=>{const c=o.owners.map(w=>COLS[PL()[w].c][1]);return c.length>1?`
 const rowHTML=(o,i)=>`<div class="row2" id="r${i}"><span class="rb">REAL</span><span class="bb">BEST BLUFF</span><div class="rt"><span class="cw">${pchip({s:'l',letter:LET[i],size:40})}</span><div class="tx"><div class="ans">${esc(o.txt)}</div><small class="by"></small></div><div class="cnt">0</div></div><div class="trk"><i class="fill"></i></div><div class="dots"></div></div>`;
 function revealVotes(){
  rr=result();const n=PL().length;
- npaint(`${nheader()}<p class="c dim">${tag()}</p><h2>The votes</h2>${qbox()}<div class="bars" id="bars">${NG.opts.map(rowHTML).join('')}</div><div id="act"></div>
- <div class="stage" id="stage"><div class="curt l"></div><div class="curt r"></div><div class="ctext">And the votes are…</div></div>`);
- nlater(()=>{$('#stage').classList.add('open');NS.curtain()},900);
+ npaint(`${nheader('',false)}<p class="c dim">${tag()}</p><h2>The votes</h2>${qbox()}<div class="bars" id="bars">${NG.opts.map(rowHTML).join('')}</div><div id="act"></div>
+ <div class="curtains" id="curtains"><div class="curt l"></div><div class="curt r"></div><div class="ctext">And the votes are…</div></div>`);
+ nlater(()=>{$('#curtains').classList.add('open');NS.curtain()},900);
  const t0=2900,gap=430;
  NG.opts.forEach((o,i)=>nlater(()=>{
   const row=$('#r'+i),k0=rr.cnt[i];row.querySelector('.fill').style.width=(k0/n*100)+'%';
@@ -1308,7 +1462,7 @@ function revealVotes(){
  },t0+i*gap));
  const t1=t0+NG.opts.length*gap+800;
  nlater(()=>{if(rr.top>0){NG.opts.forEach((o,i)=>{if(rr.cnt[i]===rr.top)$('#r'+i).classList.add('pop')});NS.pop()}},t1);
- nlater(()=>{const s=$('#stage');if(s)s.remove();$('#act').innerHTML='<button class="btn" onclick="revealTruth()">Reveal the Truth</button>'},t1+900);
+ nlater(()=>{const s=$('#curtains');if(s)s.remove();$('#act').innerHTML='<button class="btn" onclick="revealTruth()">Reveal the Truth</button>'},t1+900);
 }
 function revealTruth(){
  $('#act').innerHTML='';const bars=$('#bars'),veil=$('#veil');
